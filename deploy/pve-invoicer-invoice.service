@@ -1,5 +1,5 @@
 [Unit]
-Description=pve-invoicer: invoice last month and email owners
+Description=pve-invoicer: send last month's usage statements to owners
 Wants=network-online.target
 After=network-online.target
 

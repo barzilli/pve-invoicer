@@ -27,7 +27,7 @@ smtp:
   username: billing@example.net     # omit if the relay needs no login
   from: "Example Hosting <billing@example.net>"
   admin_email: admin@example.net    # receives the monthly summary
-  bcc: [accounts@example.net]       # optional copy of every invoice
+  bcc: [accounts@example.net]       # optional copy of every usage statement
 
 issuer:
   name: Example Hosting
@@ -36,9 +36,9 @@ issuer:
     12345 Springfield
   email: billing@example.net
   payment_details: |
-    Bank transfer to IBAN XX00 0000 0000 0000, quoting the invoice number.
+    Bank transfer to IBAN XX00 0000 0000 0000, quoting the statement number.
 
 invoice:
   number_format: "{year}-{month:02d}-{seq:04d}"
   due_days: 14
-  # template_dir: /etc/pve-invoicer/templates   # optional: your own invoice.html.j2 / invoice_email.txt.j2
+  # template_dir: /etc/pve-invoicer/templates   # optional: your own statement templates, same file names (invoice.html.j2 / invoice_email.txt.j2)

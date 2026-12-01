@@ -71,7 +71,7 @@ def cmd_invoice(cfg, args, release=None, only=None) -> int:
                 else:
                     log.warning("backfilled missing day %s from Proxmox RRD history (notes carried forward)", d)
 
-    log.info("building invoices for %d-%02d%s", year, month, " (dry run)" if args.dry_run else "")
+    log.info("building usage statements for %d-%02d%s", year, month, " (dry run)" if args.dry_run else "")
     rep = run_month(conn, cfg, year, month, Renderer(cfg), SmtpMailer(cfg.smtp),
                     dry_run=args.dry_run, release=release, only=only)
     for o in rep.outcomes:
@@ -120,12 +120,12 @@ def main(argv=None) -> int:
                    help="also rebuild from this day, as far back as the Proxmox RRD history reaches")
     s.add_argument("--no-notes", action="store_true", help="do not read guest notes")
 
-    i = sub.add_parser("invoice", help="invoice a month (default: last month) and email owners")
+    i = sub.add_parser("invoice", help="build usage statements for a month (default: last month) and email owners")
     i.add_argument("--month", type=_month, help="YYYY-MM")
     i.add_argument("--dry-run", action="store_true", help="render PDFs and email only the admin")
     i.add_argument("--no-backfill", action="store_true", help="do not rebuild missing days from the Proxmox RRD history")
 
-    r = sub.add_parser("release", help="send a held invoice after checking it")
+    r = sub.add_parser("release", help="send a held usage statement after checking it")
     r.add_argument("month", type=_month, help="YYYY-MM")
     r.add_argument("customer_id")
 

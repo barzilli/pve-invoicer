@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Invoice {{ number }}</title>
+<title>Usage statement {{ number }}</title>
 <style>
   @page { size: A4; margin: 18mm 16mm 20mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #777; } }
   body { font-family: "DejaVu Sans", Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #222; }
@@ -28,8 +28,8 @@
 <body>
   <div class="head">
     <div>
-      <h1>Invoice</h1>
-      <div>No. <strong>{{ number }}</strong></div>
+      <h1>Monthly usage statement</h1>
+      <div>Statement no. <strong>{{ number }}</strong></div>
       <div class="muted">Period {{ period }}</div>
       <div class="muted">Issued {{ issue_date.isoformat() }} &middot; Due {{ due_date.isoformat() }}</div>
     </div>
@@ -39,7 +39,7 @@
   </div>
 
   <div class="parties">
-    <div><div class="label">Bill to</div><strong>{{ customer.owner or customer.customer_id }}</strong>
+    <div><div class="label">Statement for</div><strong>{{ customer.owner or customer.customer_id }}</strong>
 {{ customer.address }}
 {{ customer.email }}{% if customer.vat_id %}
 VAT ID {{ customer.vat_id }}{% endif %}</div>
@@ -61,11 +61,11 @@ PO {{ customer.po_number }}{% endif %}{% if customer.reference %}
       <tr class="sub"><td>Network ({{ l.usage.net_in_gb|num(2) }} in + {{ l.usage.net_out_gb|num(2) }} out)</td><td class="num">{{ l.usage.net_gb|num(2) }} GB</td><td class="num">{{ rates.network_gb }}</td><td class="num">{{ l.net|num }}</td></tr>
       <tr class="linetotal"><td colspan="3">Subtotal {{ l.name or l.guest_id }}</td><td class="num">{{ l.total|num }}</td></tr>
     {% endfor %}
-      <tr class="total"><td colspan="3">Total due</td><td class="num">{{ total|num }} {{ currency }}</td></tr>
+      <tr class="total"><td colspan="3">Total for {{ period }}</td><td class="num">{{ total|num }} {{ currency }}</td></tr>
     </tbody>
   </table>
 
   <div class="notes">{% if issuer.payment_details %}<div class="label">Payment</div>{{ issuer.payment_details }}{% endif %}
-<span class="muted">CPU and RAM are billed on allocation while the guest is running. Disk is billed on allocated size for every day the guest exists. Network counts inbound plus outbound traffic. 1 GiB = 1024³ bytes, 1 GB = 10⁹ bytes.</span></div>
+<span class="muted">CPU and RAM are charged on allocation while the guest is running. Disk is charged on allocated size for every day the guest exists. Network counts inbound plus outbound traffic. 1 GiB = 1024³ bytes, 1 GB = 10⁹ bytes.</span></div>
 </body>
 </html>

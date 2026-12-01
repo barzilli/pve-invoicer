@@ -70,16 +70,19 @@ def test_monthly_run_send_hold_rerun_release(cfg, november):
 
     status = {o.customer_id: (o.status, o.number) for o in rep.outcomes}
     assert status == {"ACME": ("sent", "2026-11-0001"), "BETA": ("held", "2026-11-0002")}
-    invoice_mail, summary = mailer.sent
-    assert invoice_mail["to"] == ["billing@acme.example"]
-    assert invoice_mail["cc"] == ["ops@acme.example"]
-    assert invoice_mail["bcc"] == ["accounts@example.net"]
-    assert invoice_mail["attachments"] == ["invoice-2026-11-0001.pdf"]
-    assert "15.42 EUR" in invoice_mail["body"]
+    statement_mail, summary = mailer.sent
+    assert statement_mail["to"] == ["billing@acme.example"]
+    assert statement_mail["cc"] == ["ops@acme.example"]
+    assert statement_mail["bcc"] == ["accounts@example.net"]
+    assert statement_mail["attachments"] == ["usage-statement-2026-11-0001.pdf"]
+    assert "15.42 EUR" in statement_mail["body"]
+    assert statement_mail["subject"] == "Monthly usage statement 2026-11-0001 for 2026-11 from Example Hosting"
+    assert "usage statement" in statement_mail["body"] and "invoice" not in statement_mail["body"].lower()
     assert summary["to"] == ["admin@example.net"] and summary["subject"].startswith("[ACTION NEEDED]")
     assert "qemu/102" in summary["body"] and "HELD" in summary["body"]
     pdf = (cfg.output_dir / "2026-11" / "2026-11-0001_ACME.pdf").read_text()
     assert "15.42" in pdf and "Acme Ltd" in pdf
+    assert "Monthly usage statement" in pdf and "invoice" not in pdf.lower()
 
     # Re-running the month sends nothing new to owners.
     mailer2 = FakeMailer()
