@@ -1,4 +1,4 @@
-"""Render invoices to HTML and PDF with Jinja2 + WeasyPrint."""
+"""Render usage statements to HTML and PDF with Jinja2 + WeasyPrint."""
 
 from __future__ import annotations
 

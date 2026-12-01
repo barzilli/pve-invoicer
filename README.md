@@ -1,8 +1,8 @@
 # pve-invoicer
 
-Monthly usage invoices for Proxmox VE guests (QEMU VMs and LXC containers). It reads usage straight from
+Monthly usage statements for Proxmox VE guests (QEMU VMs and LXC containers). It reads usage straight from
 the Proxmox VE API with a read-only token, reads each guest's owner from a `billing` block in its notes,
-and emails every owner one PDF invoice per month.
+and emails every owner one PDF usage statement per month.
 
 It does no provisioning, writes nothing to Proxmox, and needs nothing installed on the Proxmox hosts.
 
@@ -41,7 +41,7 @@ lost), because a deleted guest no longer appears in `/cluster/resources`.
 
 Allocations are taken from each RRD point, so a guest resized mid-day pays the old size before and the new
 size after. A guest created mid-day pays for part of the day, and a gap in the data under-bills rather than
-over-bills. Each component of each guest line is rounded to cents, and the invoice total is their sum.
+over-bills. Each component of each guest line is rounded to cents, and the statement total is their sum.
 There is no tax.
 
 For QEMU VMs, Proxmox reports `maxdisk` as the size of the boot disk, not the sum of all disks.
@@ -54,10 +54,10 @@ Add this anywhere in a guest's **Notes** (Summary → Notes in the GUI). The res
 
 ````
 ```billing
-customer_id: ACME               # required; groups guests onto one invoice
-email: billing@acme.example     # required; invoice recipient
+customer_id: ACME               # required; groups guests onto one statement
+email: billing@acme.example     # required; statement recipient
 cc: [ops@acme.example]          # optional, one address or a list
-owner: Acme Ltd                 # optional, shown on the invoice
+owner: Acme Ltd                 # optional, shown on the statement
 address: |                      # optional, multi-line
   1 Main Street
   Springfield 12345
@@ -69,12 +69,12 @@ reference: Project Phoenix      # optional free text
 
 Rules:
 
-* Guests with the same `customer_id` share one invoice. Their `email`/`cc` must match.
+* Guests with the same `customer_id` share one statement. Their `email`/`cc` must match.
 * A guest with no block or an invalid block is **not billed**. It is listed in the admin summary as unbilled.
 * Usage is attributed day by day to the block valid that day, so a VMID handed to a new owner mid-month is
   split correctly. Days whose notes were not read (backfill, deleted guest) use the last known block.
 * **Safeguard:** if a customer's email or cc changed during the month, or differs between their guests, that
-  invoice is **held**, not sent, and the admin summary says why. After checking, send it with
+  statement is **held**, not sent, and the admin summary says why. After checking, send it with
   `pve-invoicer release 2026-11 ACME`.
 * Prices are never read from notes. Anyone with `VM.Config.Options` on a guest can edit its notes, so
   review who holds that permission.
@@ -116,7 +116,7 @@ sudo systemctl enable --now pve-invoicer-snapshot.timer pve-invoicer-invoice.tim
 
 Set the machine's clock timezone to the same `timezone` as the config, or adjust the `OnCalendar` times.
 
-The first invoice run covers the first **full** month after you enable the hourly snapshot. Earlier days can
+The first statement run covers the first **full** month after you enable the hourly snapshot. Earlier days can
 be backfilled with `pve-invoicer snapshot --since YYYY-MM-DD`, from the coarser RRD history (12-hour
 averages a few weeks back), and are flagged as approximate. Backfilled days use the notes recorded nearest
 to them.
@@ -132,19 +132,19 @@ pve-invoicer [-c CONFIG] check-notes
 
 * `invoice --dry-run` renders every PDF under `output_dir/dry-run/` and emails them only to the admin.
   Nothing is recorded, so use it to check rates and the template.
-* Re-running `invoice` for a month is safe. Sent invoices are never sent again, failed sends are retried
-  with the same number, and held invoices stay held until released.
+* Re-running `invoice` for a month is safe. Sent statements are never sent again, failed sends are retried
+  with the same number, and held statements stay held until released.
 * Exit codes: 0 ok, 1 a send failed (retried next run), 2 configuration or connection error.
 
 ## Files
 
-* `output_dir/YYYY-MM/<number>_<customer>.pdf` and `.json`: each invoice and the exact figures behind it.
+* `output_dir/YYYY-MM/<number>_<customer>.pdf` and `.json`: each statement and the exact figures behind it.
 * `database` (SQLite): `usage_samples` (per-minute usage, last 7 days), `usage_daily` (one row per guest per
   day, with the notes seen that day, `coverage` and the coarsest RRD `resolution_s` used) and `invoices`
   (number, status `sent`/`held`/`failed`, timestamps, SMTP message ID).
 
-To change the invoice layout, copy `src/pve_invoicer/templates/` to a folder, edit it, and set
-`invoice.template_dir`.
+To change the statement layout, copy `src/pve_invoicer/templates/` to a folder, edit it, and set
+`invoice.template_dir`. The template files keep their names (`invoice.html.j2`, `invoice_email.txt.j2`).
 
 ## Development
 
@@ -154,5 +154,5 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 ```
 
 The tests use a fake Proxmox API, whose RRD history is computed from a per-minute model of each guest, and
-a fake SMTP client. They cover pricing, held and failed invoices, re-runs, missed hourly runs, nodes that are
+a fake SMTP client. They cover pricing, held and failed statements, re-runs, missed hourly runs, nodes that are
 down, backfill from coarse history, DST days, missing days and real PDF rendering.

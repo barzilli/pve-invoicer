@@ -1,4 +1,4 @@
-"""Turn a month of daily usage rows into one priced draft invoice per customer."""
+"""Turn a month of daily usage rows into one priced draft usage statement per customer."""
 
 from __future__ import annotations
 

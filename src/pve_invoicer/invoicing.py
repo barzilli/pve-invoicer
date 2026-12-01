@@ -1,4 +1,4 @@
-"""Monthly run: number, render, send and record invoices, then email the admin a summary."""
+"""Monthly run: number, render, send and record usage statements, then email the admin a summary."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def _context(cfg: Config, draft: Draft, number: str, period: str, issue_date: da
 
 
 def _figures(ctx: dict) -> dict:
-    """JSON copy of what was invoiced, for audit."""
+    """JSON copy of what the statement shows, for audit."""
     c = ctx["customer"]
     return {
         "number": ctx["number"],
@@ -164,9 +164,9 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
                 to=[draft.customer.email],
                 cc=list(draft.customer.cc),
                 bcc=list(cfg.smtp.bcc),
-                subject=f"Invoice {number} for {period} from {cfg.issuer.name}",
+                subject=f"Monthly usage statement {number} for {period} from {cfg.issuer.name}",
                 body=renderer.email_body(**ctx),
-                attachments=[Attachment(f"invoice-{number}.pdf", pdf, "application/pdf")],
+                attachments=[Attachment(f"usage-statement-{number}.pdf", pdf, "application/pdf")],
             )
         except Exception as e:  # noqa: BLE001  any SMTP failure is recorded and retried next run
             log.exception("sending %s to %s failed", number, draft.customer.email)
@@ -214,7 +214,7 @@ def summary_text(cfg: Config, report: RunReport) -> str:
             lines += [f"  {o.customer_id}: {o.detail}" for o in held]
             lines.append("")
     if any(o.status == "held" for o in report.outcomes):
-        lines.append(f"Release a held invoice after checking it: pve-invoicer release {report.period} <customer_id>")
+        lines.append(f"Release a held statement after checking it: pve-invoicer release {report.period} <customer_id>")
         lines.append("")
     if m and m.unbilled:
         lines.append(f"Unbilled guests (no valid billing block in notes): {len(m.unbilled)}")
@@ -234,7 +234,7 @@ def summary_text(cfg: Config, report: RunReport) -> str:
 
 
 def send_summary(cfg: Config, report: RunReport, renderer, mailer, pdfs: list[Attachment]) -> None:
-    attachments = [Attachment(f"invoices-{report.period}.csv", summary_csv(report, cfg.currency).encode(), "text/csv"),
+    attachments = [Attachment(f"usage-statements-{report.period}.csv", summary_csv(report, cfg.currency).encode(), "text/csv"),
                    *pdfs]
     flag = ""
     if report.dry_run:
@@ -242,5 +242,5 @@ def send_summary(cfg: Config, report: RunReport, renderer, mailer, pdfs: list[At
     elif any(o.status in ("held", "failed") for o in report.outcomes) or (report.month and report.month.unbilled):
         flag = "[ACTION NEEDED] "
     log.info("emailing the summary to %s", cfg.smtp.admin_email)
-    mailer.send(to=[cfg.smtp.admin_email], subject=f"{flag}Proxmox invoices {report.period}",
+    mailer.send(to=[cfg.smtp.admin_email], subject=f"{flag}Proxmox usage statements {report.period}",
                 body=summary_text(cfg, report), attachments=attachments)
