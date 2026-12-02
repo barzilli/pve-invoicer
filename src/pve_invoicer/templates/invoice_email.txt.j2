@@ -1,9 +1,9 @@
 {% if customer.owner %}Dear {{ customer.owner }},{% else %}Hello,{% endif %}
 
-Attached is your monthly usage statement {{ number }} for your Proxmox usage in {{ period }}.
+Attached is your monthly usage statement {{ number }} for your Proxmox usage in {{ period|month_name }}.
 
 Total: {{ total|num }} {{ currency }}
-Due:   {{ due_date.isoformat() }}
+Due:   {{ due_date|long_date }}
 {% if issuer.payment_details %}
 Payment details:
 {{ issuer.payment_details }}

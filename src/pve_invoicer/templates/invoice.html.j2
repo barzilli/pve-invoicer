@@ -30,8 +30,8 @@
     <div>
       <h1>Monthly statement</h1>
       <div>Statement no. <strong>{{ number }}</strong></div>
-      <div class="muted">Period {{ period }}</div>
-      <div class="muted">Issued {{ issue_date.isoformat() }} &middot; Due {{ due_date.isoformat() }}</div>
+      <div class="muted">Period {{ period|month_name }}</div>
+      <div class="muted">Issued {{ issue_date|long_date }} &middot; Due {{ due_date|long_date }}</div>
     </div>
     <div class="issuer"><strong>{{ issuer.name }}</strong>
 {{ issuer.address }}{% if issuer.email %}
@@ -61,7 +61,7 @@ PO {{ customer.po_number }}{% endif %}{% if customer.reference %}
       <tr class="sub"><td>Network ({{ l.usage.net_in_gb|num(2) }} in + {{ l.usage.net_out_gb|num(2) }} out)</td><td class="num">{{ l.usage.net_gb|num(2) }} GB</td><td class="num">{{ rates.network_gb }}</td><td class="num">{{ l.net|num }}</td></tr>
       <tr class="linetotal"><td colspan="3">Subtotal {{ l.name or l.guest_id }}</td><td class="num">{{ l.total|num }}</td></tr>
     {% endfor %}
-      <tr class="total"><td colspan="3">Total for {{ period }}</td><td class="num">{{ total|num }} {{ currency }}</td></tr>
+      <tr class="total"><td colspan="3">Total for {{ period|month_name }}</td><td class="num">{{ total|num }} {{ currency }}</td></tr>
     </tbody>
   </table>
 
