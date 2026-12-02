@@ -59,9 +59,9 @@ PO {{ customer.po_number }}{% endif %}{% if customer.reference %}
       <tr class="sub"><td>RAM allocated</td><td class="num">{{ l.usage.ram_gib_hours|num(1) }} GiB-h</td><td class="num">{{ rates.ram_gib_hour }}</td><td class="num">{{ l.ram|num }}</td></tr>
       <tr class="sub"><td>Disk allocated</td><td class="num">{{ l.disk_gib_avg|num(1) }} GiB avg</td><td class="num">{{ rates.disk_gib_month }}/month</td><td class="num">{{ l.disk|num }}</td></tr>
       <tr class="sub"><td>Network ({{ l.usage.net_in_gb|num(2) }} in + {{ l.usage.net_out_gb|num(2) }} out)</td><td class="num">{{ l.usage.net_gb|num(2) }} GB</td><td class="num">{{ rates.network_gb }}</td><td class="num">{{ l.net|num }}</td></tr>
-      <tr class="linetotal"><td colspan="3">Subtotal {{ l.name or l.guest_id }}</td><td class="num">{{ l.total|num }}</td></tr>
+      <tr class="linetotal"><td colspan="3">Subtotal {{ l.name or l.guest_id }}</td><td class="num">{{ l.total|money(currency) }}</td></tr>
     {% endfor %}
-      <tr class="total"><td colspan="3">Total for {{ period|month_name }}</td><td class="num">{{ total|num }} {{ currency }}</td></tr>
+      <tr class="total"><td colspan="3">Total for {{ period|month_name }}</td><td class="num">{{ total|money(currency) }} {{ currency }}</td></tr>
     </tbody>
   </table>
 
