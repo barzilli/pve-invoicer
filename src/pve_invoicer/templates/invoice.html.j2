@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Usage statement {{ number }}</title>
+<title>Statement {{ number }}</title>
 <style>
   @page { size: A4; margin: 18mm 16mm 20mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #777; } }
   body { font-family: "DejaVu Sans", Helvetica, Arial, sans-serif; font-size: 9.5pt; color: #222; }
@@ -28,7 +28,7 @@
 <body>
   <div class="head">
     <div>
-      <h1>Monthly usage statement</h1>
+      <h1>Monthly statement</h1>
       <div>Statement no. <strong>{{ number }}</strong></div>
       <div class="muted">Period {{ period }}</div>
       <div class="muted">Issued {{ issue_date.isoformat() }} &middot; Due {{ due_date.isoformat() }}</div>
