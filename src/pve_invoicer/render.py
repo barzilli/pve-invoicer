@@ -18,6 +18,14 @@ def _num(value, places: int = 2) -> str:
     return f"{value:,.{places}f}"
 
 
+CURRENCY_SYMBOLS = {"USD": "$", "CAD": "$", "AUD": "$", "NZD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
+
+
+def money(value, currency: str) -> str:
+    """15.42, USD -> $15.42. Currencies without a known symbol keep the plain number."""
+    return CURRENCY_SYMBOLS.get(currency.upper(), "") + _num(value)
+
+
 def long_date(d: date) -> str:
     """2026-12-01 -> December 1, 2026, independent of the system locale."""
     return f"{MONTHS[d.month - 1]} {d.day}, {d.year}"
@@ -38,6 +46,7 @@ class Renderer:
         self.env = Environment(loader=ChoiceLoader(loaders), autoescape=select_autoescape(["html", "j2"]))
         self.env.filters["num"] = _num
         self.env.filters["long_date"] = long_date
+        self.env.filters["money"] = money
         self.env.filters["month_name"] = month_name
         self.base_url = str(cfg.template_dir or Path(__file__).parent / "templates")
 

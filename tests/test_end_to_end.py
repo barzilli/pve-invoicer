@@ -246,3 +246,13 @@ def test_real_pdf(cfg, november):
     rep = run_month(november, cfg, 2026, 11, Renderer(cfg), FakeMailer(), dry_run=True, now=NOW)
     pdf = rep.outcomes[0].pdf_path.read_bytes()
     assert pdf.startswith(b"%PDF")
+
+
+def test_statement_shows_dollar_signs_on_subtotals_and_total(cfg, november):
+    from dataclasses import replace
+    usd = replace(cfg, currency="USD")
+    run_month(november, usd, 2026, 11, FakeRenderer(Renderer(usd)), FakeMailer(), dry_run=True, now=NOW)
+    html = next((usd.output_dir / "dry-run" / "2026-11").glob("*ACME.pdf")).read_text()
+    assert "Subtotal vm100</td><td class=\"num\">$14.92<" in html
+    assert "Subtotal vm101</td><td class=\"num\">$0.50<" in html
+    assert "$15.42 USD" in html
