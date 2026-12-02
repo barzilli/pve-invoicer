@@ -166,7 +166,7 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
                 bcc=list(cfg.smtp.bcc),
                 subject=f"Monthly usage statement {number} for {period} from {cfg.issuer.name}",
                 body=renderer.email_body(**ctx),
-                attachments=[Attachment(f"usage-statement-{number}.pdf", pdf, "application/pdf")],
+                attachments=[Attachment(f"statement-{number}.pdf", pdf, "application/pdf")],
             )
         except Exception as e:  # noqa: BLE001  any SMTP failure is recorded and retried next run
             log.exception("sending %s to %s failed", number, draft.customer.email)
