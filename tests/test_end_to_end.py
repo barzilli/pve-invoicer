@@ -76,12 +76,14 @@ def test_monthly_run_send_hold_rerun_release(cfg, november):
     assert statement_mail["bcc"] == ["accounts@example.net"]
     assert statement_mail["attachments"] == ["statement-2026-11-0001.pdf"]
     assert "15.42 EUR" in statement_mail["body"]
-    assert statement_mail["subject"] == "Monthly usage statement 2026-11-0001 for 2026-11 from Example Hosting"
+    assert "in November 2026." in statement_mail["body"] and "Due:   December 15, 2026" in statement_mail["body"]
+    assert statement_mail["subject"] == "Monthly usage statement 2026-11-0001 for November 2026 from Example Hosting"
     assert "usage statement" in statement_mail["body"] and "invoice" not in statement_mail["body"].lower()
     assert summary["to"] == ["admin@example.net"] and summary["subject"].startswith("[ACTION NEEDED]")
     assert "qemu/102" in summary["body"] and "HELD" in summary["body"]
     pdf = (cfg.output_dir / "2026-11" / "2026-11-0001_ACME.pdf").read_text()
     assert "15.42" in pdf and "Acme Ltd" in pdf
+    assert "Period November 2026" in pdf and "Issued December 1, 2026" in pdf and "Due December 15, 2026" in pdf
     assert "Monthly statement" in pdf and "usage statement" not in pdf.lower() and "invoice" not in pdf.lower()
 
     # Re-running the month sends nothing new to owners.
