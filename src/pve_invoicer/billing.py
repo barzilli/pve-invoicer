@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 from collections import defaultdict
+from functools import lru_cache
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -14,13 +15,17 @@ from .notes import BillingInfo, parse_notes
 CENT = Decimal("0.01")
 
 
-def money(x: Decimal) -> Decimal:
+def round_cents(x: Decimal) -> Decimal:
     return x.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def month_days(year: int, month: int) -> list[date]:
     n = calendar.monthrange(year, month)[1]
     return [date(year, month, d) for d in range(1, n + 1)]
+
+
+# Per-day usage_daily columns that are summed over the month.
+SUMMED = ("running_hours", "vcpu_hours", "ram_gib_hours", "disk_gib_days", "net_in_gb", "net_out_gb")
 
 
 @dataclass
@@ -35,7 +40,7 @@ class Usage:
 
     def add(self, r) -> None:
         self.days += 1
-        for f in ("running_hours", "vcpu_hours", "ram_gib_hours", "disk_gib_days", "net_in_gb", "net_out_gb"):
+        for f in SUMMED:
             setattr(self, f, getattr(self, f) + float(r[f]))
 
     @property
@@ -69,10 +74,10 @@ def price_line(guest_id: str, name: str, usage: Usage, rates: Rates, days_in_mon
         guest_id=guest_id,
         name=name,
         usage=usage,
-        cpu=money(D(usage.vcpu_hours) * rates.vcpu_hour),
-        ram=money(D(usage.ram_gib_hours) * rates.ram_gib_hour),
-        disk=money(disk_gib_months * rates.disk_gib_month),
-        net=money(D(usage.net_gb) * rates.network_gb),
+        cpu=round_cents(D(usage.vcpu_hours) * rates.vcpu_hour),
+        ram=round_cents(D(usage.ram_gib_hours) * rates.ram_gib_hour),
+        disk=round_cents(disk_gib_months * rates.disk_gib_month),
+        net=round_cents(D(usage.net_gb) * rates.network_gb),
         disk_gib_avg=usage.disk_gib_days / days_in_month,
     )
 
@@ -105,6 +110,21 @@ class MonthResult:
     warnings: list[str]
 
 
+def _nearest_notes(conn, side: str, day: str) -> dict[str, str]:
+    """Per guest, the notes recorded on the last day before `day` or the first day after it."""
+    op, pick = {"before": ("<", "MAX"), "after": (">", "MIN")}[side]
+    return {
+        r["guest_id"]: r["description"]
+        for r in conn.execute(
+            f"""SELECT u.guest_id, u.description FROM usage_daily u
+                JOIN (SELECT guest_id, {pick}(day) AS day FROM usage_daily
+                      WHERE day {op} ? AND description IS NOT NULL GROUP BY guest_id) n
+                ON u.guest_id = n.guest_id AND u.day = n.day""",
+            (day,),
+        )
+    }
+
+
 def build_month(conn, cfg: Config, year: int, month: int) -> MonthResult:
     days = month_days(year, month)
     first, last = days[0].isoformat(), days[-1].isoformat()
@@ -116,43 +136,18 @@ def build_month(conn, cfg: Config, year: int, month: int) -> MonthResult:
     ).fetchall()
 
     # Notes known before the month starts, to carry into days where notes were not read.
-    before = {
-        r["guest_id"]: r["description"]
-        for r in conn.execute(
-            """SELECT u.guest_id, u.description FROM usage_daily u
-               JOIN (SELECT guest_id, MAX(day) AS day FROM usage_daily
-                     WHERE day < ? AND description IS NOT NULL GROUP BY guest_id) l
-               ON u.guest_id = l.guest_id AND u.day = l.day""",
-            (first,),
-        )
-    }
-
+    before = _nearest_notes(conn, "before", first)
     # Notes first recorded after the month, for guests with none before or in it (a month that was
     # backfilled from the RRD history before the hourly snapshot recorded any notes).
-    after = {
-        r["guest_id"]: r["description"]
-        for r in conn.execute(
-            """SELECT u.guest_id, u.description FROM usage_daily u
-               JOIN (SELECT guest_id, MIN(day) AS day FROM usage_daily
-                     WHERE day > ? AND description IS NOT NULL GROUP BY guest_id) f
-               ON u.guest_id = f.guest_id AND u.day = f.day""",
-            (last,),
-        )
-    }
+    after = _nearest_notes(conn, "after", last)
 
     by_guest: dict[str, list] = defaultdict(list)
     for r in rows:
         by_guest[r["guest_id"]].append(r)
 
-    parse_cache: dict[str, object] = {}
+    parsed = lru_cache(maxsize=None)(parse_notes)  # many guest-days share the same notes
 
-    def parsed(desc: str | None):
-        key = desc or ""
-        if key not in parse_cache:
-            parse_cache[key] = parse_notes(desc)
-        return parse_cache[key]
-
-    usage: dict[tuple[str, str], Usage] = defaultdict(Usage)  # (customer_id, guest_id)
+    usage: dict[str, dict[str, Usage]] = defaultdict(lambda: defaultdict(Usage))  # customer -> guest -> usage
     names: dict[str, str] = {}
     latest_info: dict[str, tuple[str, BillingInfo]] = {}  # customer -> (day, info)
     identities: dict[str, dict[tuple, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -181,7 +176,7 @@ def build_month(conn, cfg: Config, year: int, month: int) -> MonthResult:
                 u.usage.add(r)
                 continue
             info = res.info
-            usage[(info.customer_id, gid)].add(r)
+            usage[info.customer_id][gid].add(r)
             identities[info.customer_id][info.identity()].add(f"{gid} on {r['day']}")
             prev = latest_info.get(info.customer_id)
             if prev is None or r["day"] >= prev[0]:
@@ -197,8 +192,8 @@ def build_month(conn, cfg: Config, year: int, month: int) -> MonthResult:
     for cust in sorted(latest_info):
         lines = [
             price_line(gid, names.get(gid, ""), u, cfg.rates, len(days))
-            for (c, gid), u in sorted(usage.items())
-            if c == cust and not u.is_zero()
+            for gid, u in sorted(usage[cust].items())
+            if not u.is_zero()
         ]
         if not lines:
             continue

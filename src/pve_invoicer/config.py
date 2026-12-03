@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import yaml
+
+
+DEFAULT_NUMBER_FORMAT = "{year}-{month:02d}-{seq:04d}"
+DEFAULT_MIN_COVERAGE = 0.95
 
 
 class ConfigError(ValueError):
@@ -62,11 +66,10 @@ class Config:
     proxmox: ProxmoxConfig
     smtp: SmtpConfig
     issuer: Issuer
-    number_format: str = "{year}-{month:02d}-{seq:04d}"
+    number_format: str = DEFAULT_NUMBER_FORMAT
     due_days: int = 0  # 0: no payment due date on statements
     template_dir: Path | None = None
-    min_coverage: float = 0.95  # flag guest-days with fewer minutes of data than this share
-    extra: dict = field(default_factory=dict)
+    min_coverage: float = DEFAULT_MIN_COVERAGE  # flag guest-days with fewer minutes of data than this share
 
 
 def _req(d: dict, key: str, where: str):
@@ -147,7 +150,7 @@ def load_config(path: str | Path, env: dict | None = None) -> Config:
         payment_details=str(i.get("payment_details", "") or ""),
     )
 
-    inv = raw.get("invoice") or {}
+    inv = raw.get("invoice") or {}  # statement settings; the section keeps its original name
     tz_name = raw.get("timezone", "UTC")
     try:
         tz = ZoneInfo(tz_name)
@@ -163,8 +166,8 @@ def load_config(path: str | Path, env: dict | None = None) -> Config:
         proxmox=proxmox,
         smtp=smtp,
         issuer=issuer,
-        number_format=str(inv.get("number_format", "{year}-{month:02d}-{seq:04d}")),
+        number_format=str(inv.get("number_format", DEFAULT_NUMBER_FORMAT)),
         due_days=_due_days(inv.get("due_days")),
         template_dir=Path(inv["template_dir"]) if inv.get("template_dir") else None,
-        min_coverage=float(raw.get("min_coverage", 0.95)),
+        min_coverage=float(raw.get("min_coverage", DEFAULT_MIN_COVERAGE)),
     )

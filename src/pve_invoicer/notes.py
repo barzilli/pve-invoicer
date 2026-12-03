@@ -97,12 +97,12 @@ def parse_notes(description: str | None) -> ParseResult:
         else:
             cc.append(c)
 
+    if errors:
+        return ParseResult(None, errors, warnings)
+
     def text(key: str) -> str:
         v = data.get(key)
         return "" if v is None else str(v).strip()
-
-    if errors:
-        return ParseResult(None, errors, warnings)
 
     return ParseResult(
         BillingInfo(
@@ -115,6 +115,5 @@ def parse_notes(description: str | None) -> ParseResult:
             po_number=text("po_number"),
             reference=text("reference"),
         ),
-        errors,
-        warnings,
+        warnings=warnings,
     )
