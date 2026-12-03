@@ -3,7 +3,7 @@
 #   PVE_TOKEN_SECRET=...   (Proxmox API token secret, required)
 #   SMTP_PASSWORD=...      (if your relay needs a login)
 
-timezone: Europe/Amsterdam          # day and month boundaries
+timezone: America/Los_Angeles       # day and month boundaries
 database: /var/lib/pve-invoicer/invoicer.db
 output_dir: /var/lib/pve-invoicer/invoices
 min_coverage: 0.95                  # warn when a running guest has data for less of a day than this
