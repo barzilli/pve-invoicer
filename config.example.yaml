@@ -42,5 +42,5 @@ issuer:
 
 invoice:
   number_format: "{year}-{month:02d}-{seq:04d}"
-  due_days: 14
+  due_days: 14   # payment due this many days after issue; 0 or leave out for no due date on statements
   # template_dir: /etc/pve-invoicer/templates   # optional: your own statement templates, same file names (invoice.html.j2 / invoice_email.txt.j2)

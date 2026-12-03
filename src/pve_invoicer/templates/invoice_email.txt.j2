@@ -3,8 +3,8 @@
 Attached is your monthly statement for Proxmox usage in {{ period|month_name }}.
 
 Total: {{ total|money(currency) }} {{ currency }}
-Due:   {{ due_date|long_date }}
-{% if issuer.payment_details %}
+{% if due_date %}Due:   {{ due_date|long_date }}
+{% endif %}{% if issuer.payment_details %}
 Payment details:
 {{ issuer.payment_details }}
 {% endif %}

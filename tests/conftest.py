@@ -24,6 +24,7 @@ def make_cfg(tmp_path: Path) -> Config:
         smtp=SmtpConfig("smtp", 587, "starttls", None, None, "billing@example.net", "admin@example.net",
                         ("accounts@example.net",)),
         issuer=Issuer("Example Hosting", "1 Main St\nTown", "billing@example.net", "IBAN XX00 0000"),
+        due_days=14,
     )
 
 

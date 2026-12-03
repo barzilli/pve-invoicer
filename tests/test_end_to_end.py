@@ -266,3 +266,18 @@ def test_statement_email_shows_dollar_sign_on_total(cfg, november):
     body = mailer.sent[0]["body"]
     assert "Total: $15.42 USD" in body
     assert "Attached is your monthly statement for Proxmox usage in November 2026." in body
+
+
+def test_no_due_date_when_due_days_is_zero(cfg, november):
+    import dataclasses
+    import json
+
+    cfg = dataclasses.replace(cfg, due_days=0)
+    mailer = FakeMailer()
+    run_month(november, cfg, 2026, 11, FakeRenderer(Renderer(cfg)), mailer, now=NOW)
+    body = mailer.sent[0]["body"]
+    assert "15.42 EUR" in body and "Due" not in body
+    pdf = (cfg.output_dir / "2026-11" / "2026-11-0001_ACME.pdf").read_text()
+    assert "Issued December 1, 2026" in pdf and "Due" not in pdf and "&middot;" not in pdf
+    figures = json.loads((cfg.output_dir / "2026-11" / "2026-11-0001_ACME.json").read_text())
+    assert figures["due_date"] is None

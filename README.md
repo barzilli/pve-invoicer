@@ -158,6 +158,9 @@ pve-invoicer [-c CONFIG] check-notes
   day, with the notes seen that day, `coverage` and the coarsest RRD `resolution_s` used) and `invoices`
   (number, status `sent`/`held`/`failed`, timestamps, SMTP message ID).
 
+Statements show a payment due date `invoice.due_days` after the issue date. Set it to `0`, or leave it
+out, to show no due date at all (the JSON copy then has `"due_date": null`).
+
 To change the statement layout, copy `src/pve_invoicer/templates/` to a folder, edit it, and set
 `invoice.template_dir`. The template files keep their names (`invoice.html.j2`, `invoice_email.txt.j2`).
 
