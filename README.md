@@ -10,7 +10,7 @@ It does no provisioning, writes nothing to Proxmox, and needs nothing installed 
 
 | Job | When | What it does |
 | --- | --- | --- |
-| `pve-invoicer snapshot` | hourly, at :05 | Lists guests from `/cluster/resources`, stores each guest's last 70 minutes of 1-minute usage from `/nodes/{node}/{qemu,lxc}/{vmid}/rrddata`, updates the day's usage rows and records every guest's notes, all in SQLite. |
+| `pve-invoicer snapshot` | hourly, at :05 | Lists guests from `/cluster/resources`, stores each guest's last 70 minutes of 1-minute usage from `/nodes/{node}/{qemu,lxc}/{vmid}/rrddata`, reads each guest's config for its disk sizes and notes, updates the day's usage rows and records every guest's notes, all in SQLite. |
 | `pve-invoicer invoice` | 1st of the month, 06:00 | Rebuilds any missing days from the Proxmox RRD history, prices last month, writes a PDF and JSON per customer, emails each owner, then emails the admin a summary. |
 
 ### Where the numbers come from
@@ -36,7 +36,7 @@ lost), because a deleted guest no longer appears in `/cluster/resources`.
 | --- | --- | --- |
 | CPU | allocated vCPUs (`maxcpu`) × minutes the guest runs (RRD `cpu` is reported) | `vcpu_hour` |
 | RAM | allocated GiB (`maxmem`) × minutes the guest runs | `ram_gib_hour` |
-| Disk | allocated GiB (`maxdisk`) for every minute the guest exists, running or stopped | `disk_gib_month` (prorated by day) |
+| Disk | allocated GiB of all the guest's disks (from its config, see below) for every minute the guest exists, running or stopped | `disk_gib_month` (prorated by day) |
 | Traffic | GB in + out (`netin` + `netout`, bytes per second × interval) | `network_gb` |
 
 Allocations are taken from each RRD point, so a guest resized mid-day pays the old size before and the new
@@ -59,7 +59,20 @@ The rates in `config.example.yaml` are modeled on Amazon EC2 on-demand pricing i
 A single instance family cannot split price between CPU and RAM, because every size in it has the same
 memory per vCPU. Fitting across families with different ratios is what separates the two.
 
-For QEMU VMs, Proxmox reports `maxdisk` as the size of the boot disk, not the sum of all disks.
+### How disks are counted
+
+The RRD `maxdisk` only covers one disk (a VM's boot disk, a container's root filesystem), so the snapshot
+reads each guest's config (`/nodes/{node}/{qemu,lxc}/{vmid}/config`) and adds up the `size=` of every disk:
+
+* QEMU VMs: `scsiN`, `virtioN`, `sataN`, `ideN`, `efidisk0` and `tpmstate0`.
+* LXC containers: `rootfs` and every `mpN` mount point.
+
+Not counted: CD/DVD drives (`media=cdrom`), detached disks (`unusedN`), bind mounts and passthrough devices
+that have no `size=`, snapshots, and backups. A volume shared by two guests is counted on each.
+
+Sizes are read once an hour, so a disk added or resized is billed from the next run. Minutes rebuilt from
+older RRD history (a missed run, or the invoice job's backfill) use the disk sizes at the time of that run.
+If a guest's config cannot be read, that run falls back to `maxdisk` and the snapshot prints a warning.
 
 Day and month boundaries follow `timezone` in the config, including 23- and 25-hour days at DST changes.
 

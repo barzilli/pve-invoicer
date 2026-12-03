@@ -5,6 +5,9 @@ Each run reads the guest list from /cluster/resources and, per guest, the last ~
 cleanly. When a guest's data has a gap since the previous run (a missed or late run, a node
 that was down, a new guest), coarser RRD data (30-minute, 3-hour, ...) fills only the minutes
 the finer data does not cover. Every day a run touched is then rebuilt from the samples.
+
+Disk is the allocated size of all of the guest's disks, summed from its config at the time of the
+run, because the RRD `maxdisk` only covers one disk (a VM's boot disk, a container's rootfs).
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
-from .clients import TIMEFRAMES, ClientError, Guest
+from .clients import TIMEFRAMES, ClientError, Guest, disk_bytes
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -57,10 +60,12 @@ def _known(p: dict) -> bool:
     return any(p.get(k) is not None for k in ("maxcpu", "maxmem", "maxdisk"))
 
 
-def _upsert_samples(conn, gid: str, points: list[dict], step: int, lo: int, hi: int, skip=None) -> list[int]:
+def _upsert_samples(conn, gid: str, points: list[dict], step: int, lo: int, hi: int, skip=None,
+                    disk: float | None = None) -> list[int]:
     """Store each point as one sample per minute in [lo, hi). Finer data replaces coarser.
 
-    `skip(minute)` returning True leaves that minute alone. Returns the minute timestamps written.
+    `skip(minute)` returning True leaves that minute alone. `disk` (bytes, all disks from the
+    config) replaces the point's `maxdisk` when given. Returns the minute timestamps written.
     """
     rows = []
     for p in points:
@@ -70,14 +75,14 @@ def _upsert_samples(conn, gid: str, points: list[dict], step: int, lo: int, hi: 
         running = 1 if p.get("cpu") is not None else 0
         vcpus = float(p.get("maxcpu") or 0)
         mem = float(p.get("maxmem") or 0)
-        disk = float(p.get("maxdisk") or 0)
+        size = disk if disk is not None else float(p.get("maxdisk") or 0)
         # netin/netout are bytes per second averaged over the interval.
         nin = max(float(p.get("netin") or 0), 0.0) * MINUTE
         nout = max(float(p.get("netout") or 0), 0.0) * MINUTE
         for m in range(max(t, lo), min(t + step, hi), MINUTE):
             if skip and skip(m):
                 continue
-            rows.append((gid, m, step, running, vcpus, mem, disk, nin, nout))
+            rows.append((gid, m, step, running, vcpus, mem, size, nin, nout))
     conn.executemany(
         """
         INSERT INTO usage_samples (guest_id, ts, step, running, vcpus, mem_bytes, disk_bytes, net_in, net_out)
@@ -93,7 +98,8 @@ def _upsert_samples(conn, gid: str, points: list[dict], step: int, lo: int, hi: 
     return [r[1] for r in rows]
 
 
-def _collect_guest(conn, pve, g: Guest, want_from: int, now_ts: int, skip, report: SnapshotReport) -> list[int]:
+def _collect_guest(conn, pve, g: Guest, want_from: int, now_ts: int, skip, report: SnapshotReport,
+                   disk: float | None = None) -> list[int]:
     """Fetch RRD data from fine to coarse until it reaches back to `want_from`."""
     written: list[int] = []
     covered_from: int | None = None  # earliest minute covered by a finer timeframe already fetched
@@ -111,7 +117,7 @@ def _collect_guest(conn, pve, g: Guest, want_from: int, now_ts: int, skip, repor
         # Finer data is authoritative where it exists, even where it says "no data".
         hi = now_ts if covered_from is None else covered_from
         lo = min(times) if tf == "hour" else want_from
-        written += _upsert_samples(conn, g.guest_id, points, step, lo, hi, skip)
+        written += _upsert_samples(conn, g.guest_id, points, step, lo, hi, skip, disk)
         any_known = any_known or any(_known(p) for p in points)
         first = min(times) // MINUTE * MINUTE
         covered_from = first if covered_from is None else min(covered_from, first)
@@ -191,17 +197,26 @@ def collect(conn, cfg: Config, pve, read_notes: bool = True, since: datetime | N
     def skip(m: int) -> bool:  # never change a final day
         return m < cutoff_ts and _local_day(m, cfg) in frozen
 
+    configs: dict[str, dict] = {}
     with conn:
         progress = log.info if since_ts is not None else log.debug  # a backfill can take a while
         for n, g in enumerate(guests, start=1):
             progress("reading RRD data for %s (%s), guest %d of %d", g.guest_id, g.name, n, len(guests))
+            # All disks, from the guest's config now. Without it, fall back to the RRD maxdisk.
+            disk = None
+            try:
+                configs[g.guest_id] = pve.get_config(g)
+                disk = float(disk_bytes(g.type, configs[g.guest_id]))
+            except ClientError as e:
+                report.warnings.append(f"{g.guest_id} ({g.name}): could not read config, disk billed from the "
+                                       f"RRD maxdisk (one disk only) and notes not read: {e}")
             if since_ts is not None:
                 want_from = since_ts
             elif g.guest_id in last:
                 want_from = last[g.guest_id] + MINUTE
             else:
                 want_from = bootstrap_ts
-            minutes = _collect_guest(conn, pve, g, want_from, now_ts, skip, report)
+            minutes = _collect_guest(conn, pve, g, want_from, now_ts, skip, report, disk)
             report.samples += len(minutes)
             if minutes:
                 d, last_day = _local_day(min(minutes), cfg), _local_day(max(minutes), cfg)
@@ -217,11 +232,9 @@ def collect(conn, cfg: Config, pve, read_notes: bool = True, since: datetime | N
         if read_notes:
             # Notes are the guest's state now, so they belong to today's row.
             for g in guests:
-                try:
-                    desc = pve.get_description(g)
-                except ClientError as e:
-                    report.warnings.append(f"{g.guest_id} ({g.name}): could not read notes: {e}")
-                    continue
+                if g.guest_id not in configs:
+                    continue  # already warned above
+                desc = configs[g.guest_id].get("description", "") or ""
                 report.notes_read += 1
                 conn.execute(
                     """

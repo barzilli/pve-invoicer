@@ -234,6 +234,27 @@ def test_final_days_are_not_changed_and_samples_pruned(cfg, november):
     assert oldest >= datetime(2026, 11, 24, tzinfo=cfg.timezone).timestamp()
 
 
+def test_disk_counts_every_disk_in_the_config(cfg, conn):
+    extra = {"scsi1": "local-lvm:vm-100-disk-1,iothread=1,size=100G", "virtio0": "ceph:vm-100-disk-2,size=512M",
+             "efidisk0": "local-lvm:vm-100-disk-3,efitype=4m,size=4M",
+             "ide2": "local:iso/debian.iso,media=cdrom,size=600M", "unused0": "local-lvm:vm-100-disk-9,size=1T"}
+    pve = FakePve(cfg, {"qemu/100": dict(USAGE["qemu/100"], config=extra)}, {"qemu/100": ACME})
+    run_hourly(conn, cfg, pve, datetime(2026, 11, 3, tzinfo=cfg.timezone), datetime(2026, 11, 4, 0, 5, tzinfo=cfg.timezone))
+    r = conn.execute("SELECT * FROM usage_daily WHERE day='2026-11-03'").fetchone()
+    assert r["disk_gib_days"] == pytest.approx(50 + 100 + 0.5 + 4 / 1024)  # no CD-ROM, no unused disk
+
+
+def test_disk_falls_back_to_maxdisk_when_config_cannot_be_read(cfg, conn):
+    pve = FakePve(cfg, {"qemu/100": dict(USAGE["qemu/100"], config={"scsi1": "local-lvm:d1,size=100G"})},
+                  {"qemu/100": ACME}, now=datetime(2026, 11, 3, 14, 5, tzinfo=cfg.timezone))
+    pve.config_down = {"qemu/100"}
+    rep = collect(conn, cfg, pve, now=pve.now)
+    assert rep.notes_read == 0
+    assert any("could not read config" in w for w in rep.warnings)
+    gib = conn.execute("SELECT DISTINCT disk_bytes FROM usage_samples").fetchall()
+    assert [r[0] / 1073741824 for r in gib] == [50]
+
+
 def test_notes_go_on_todays_row(cfg, conn):
     pve = FakePve(cfg, {"qemu/100": USAGE["qemu/100"]}, {"qemu/100": ACME}, now=datetime(2026, 11, 3, 14, 5, tzinfo=cfg.timezone))
     collect(conn, cfg, pve, now=pve.now)
