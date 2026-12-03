@@ -164,7 +164,7 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
                 to=[draft.customer.email],
                 cc=list(draft.customer.cc),
                 bcc=list(cfg.smtp.bcc),
-                subject=f"{cfg.issuer.name} usage statement",
+                subject=f"{cfg.issuer.name} monthly usage statement",
                 body=renderer.email_body(**ctx),
                 attachments=[Attachment(f"statement-{number}.pdf", pdf, "application/pdf")],
             )
