@@ -13,6 +13,7 @@ from pathlib import Path
 from .billing import Draft, MonthResult, build_month
 from .config import Config
 from .mailer import Attachment
+from .snapshot import missing_days
 
 log = logging.getLogger(__name__)
 
@@ -83,8 +84,9 @@ def _figures(ctx: dict) -> dict:
     }
 
 
-def _number(cfg: Config, year: int, month: int, seq: int) -> str:
-    return cfg.number_format.format(year=year, month=month, seq=seq)
+def _file_stem(number: str, customer_id: str) -> str:
+    """<number>_<customer>, with anything unsafe in a file name replaced by _."""
+    return "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in f"{number}_{customer_id}")
 
 
 def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry_run: bool = False,
@@ -92,20 +94,16 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
               now: datetime | None = None) -> RunReport:
     now = now or datetime.now(timezone.utc)
     issue_date = now.astimezone(cfg.timezone).date()
-    period = f"{year:04d}-{month:02d}"
     release = release or set()
-    report = RunReport(period, dry_run)
     result = build_month(conn, cfg, year, month)
-    report.month = result
-
-    have = {r[0] for r in conn.execute("SELECT DISTINCT day FROM usage_daily WHERE day LIKE ?", (period + "-%",))}
-    report.missing_days = [d for d in result.days if d.isoformat() not in have]
+    period = result.period
+    report = RunReport(period, dry_run, month=result, missing_days=missing_days(conn, result.days))
 
     out_dir = cfg.output_dir / ("dry-run" if dry_run else "") / period
     dry_pdfs: list[Attachment] = []
 
     for i, draft in enumerate(result.drafts, start=1):
-        cust = draft.customer.customer_id
+        cust, email, total = draft.customer.customer_id, draft.customer.email, str(draft.total)
         if only and cust not in only:
             continue
         existing = conn.execute("SELECT * FROM invoices WHERE period=? AND customer_id=?", (period, cust)).fetchone()
@@ -115,38 +113,39 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
                                            "already-sent", f"sent {existing['sent_at']}"))
             continue
 
-        if dry_run:
-            number = existing["number"] if existing else f"DRAFT-{period}-{i:04d}"
-        elif existing:
+        # A statement keeps its number across re-runs; a dry run never allocates one.
+        if existing:
             number = existing["number"]
+        elif dry_run:
+            number = f"DRAFT-{period}-{i:04d}"
         else:
             seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM invoices WHERE period=?", (period,)).fetchone()[0]
-            number = _number(cfg, year, month, seq)
-            with conn:
+            number = cfg.number_format.format(year=year, month=month, seq=seq)
+            with conn:  # recorded as failed until it is sent or held
                 conn.execute(
                     """INSERT INTO invoices (period, seq, number, customer_id, email, currency, total, status, created_at)
                        VALUES (?,?,?,?,?,?,?,?,?)""",
-                    (period, seq, number, cust, draft.customer.email, cfg.currency, str(draft.total), "failed",
-                     now.isoformat(timespec="seconds")),
+                    (period, seq, number, cust, email, cfg.currency, total, "failed", now.isoformat(timespec="seconds")),
                 )
 
         ctx = _context(cfg, draft, number, period, issue_date)
-        safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in f"{number}_{cust}")
-        pdf_path = out_dir / f"{safe}.pdf"
-        json_path = out_dir / f"{safe}.json"
+        stem = _file_stem(number, cust)
+        pdf_path = out_dir / f"{stem}.pdf"
+        json_path = out_dir / f"{stem}.json"
         log.info("rendering %s for %s", pdf_path.name, cust)
         pdf = renderer.pdf(pdf_path, **ctx)
         json_path.write_text(json.dumps(_figures(ctx), indent=2), encoding="utf-8")
-        total = str(draft.total)
+
+        def outcome(status: str, detail: str = "") -> None:
+            report.outcomes.append(Outcome(cust, number, email, total, status, detail, pdf_path))
 
         if dry_run:
             dry_pdfs.append(Attachment(pdf_path.name, pdf, "application/pdf"))
-            report.outcomes.append(Outcome(cust, number, draft.customer.email, total, "dry-run",
-                                           draft.hold_reason or "", pdf_path))
+            outcome("dry-run", draft.hold_reason or "")
             continue
 
         def record(status: str, **cols) -> None:
-            fields = {"status": status, "email": draft.customer.email, "total": total,
+            fields = {"status": status, "email": email, "total": total,
                       "pdf_path": str(pdf_path), "json_path": str(json_path), **cols}
             sets = ", ".join(f"{k}=?" for k in fields)
             with conn:
@@ -155,13 +154,13 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
 
         if draft.hold_reason and cust not in release:
             record("held", hold_reason=draft.hold_reason)
-            report.outcomes.append(Outcome(cust, number, draft.customer.email, total, "held", draft.hold_reason, pdf_path))
+            outcome("held", draft.hold_reason)
             continue
 
-        log.info("emailing %s to %s", number, draft.customer.email)
+        log.info("emailing %s to %s", number, email)
         try:
             msg_id = mailer.send(
-                to=[draft.customer.email],
+                to=[email],
                 cc=list(draft.customer.cc),
                 bcc=list(cfg.smtp.bcc),
                 subject=f"{cfg.issuer.name} monthly usage statement",
@@ -169,16 +168,16 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
                 attachments=[Attachment(f"statement-{number}.pdf", pdf, "application/pdf")],
             )
         except Exception as e:  # noqa: BLE001  any SMTP failure is recorded and retried next run
-            log.exception("sending %s to %s failed", number, draft.customer.email)
+            log.exception("sending %s to %s failed", number, email)
             record("failed", last_error=str(e)[:500])
-            report.outcomes.append(Outcome(cust, number, draft.customer.email, total, "failed", str(e), pdf_path))
+            outcome("failed", str(e))
             continue
         record("sent", sent_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), message_id=msg_id,
                hold_reason=None, last_error=None)
-        report.outcomes.append(Outcome(cust, number, draft.customer.email, total, "sent", "", pdf_path))
+        outcome("sent")
 
     try:
-        send_summary(cfg, report, renderer, mailer, dry_pdfs)
+        send_summary(cfg, report, mailer, dry_pdfs)
     except Exception as e:  # noqa: BLE001
         log.exception("admin summary failed")
         report.summary_error = str(e)
@@ -213,7 +212,7 @@ def summary_text(cfg: Config, report: RunReport) -> str:
             lines.append("These would be HELD in a real run:")
             lines += [f"  {o.customer_id}: {o.detail}" for o in held]
             lines.append("")
-    if any(o.status == "held" for o in report.outcomes):
+    if by("held"):
         lines.append(f"Release a held statement after checking it: pve-invoicer release {report.period} <customer_id>")
         lines.append("")
     if m and m.unbilled:
@@ -233,7 +232,7 @@ def summary_text(cfg: Config, report: RunReport) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def send_summary(cfg: Config, report: RunReport, renderer, mailer, pdfs: list[Attachment]) -> None:
+def send_summary(cfg: Config, report: RunReport, mailer, pdfs: list[Attachment]) -> None:
     attachments = [Attachment(f"usage-statements-{report.period}.csv", summary_csv(report, cfg.currency).encode(), "text/csv"),
                    *pdfs]
     flag = ""

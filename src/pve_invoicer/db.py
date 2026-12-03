@@ -1,4 +1,7 @@
-"""SQLite storage: recent per-minute samples, one usage row per guest per day, one invoice row per customer per month."""
+"""SQLite storage: recent per-minute samples, one usage row per guest per day, one statement row per customer per month.
+
+The statement table is still called `invoices`, so existing databases keep working.
+"""
 
 from __future__ import annotations
 
@@ -40,6 +43,7 @@ CREATE TABLE IF NOT EXISTS usage_samples (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS usage_samples_ts ON usage_samples (ts);
 
+-- One row per usage statement (named before the switch from invoices to statements).
 CREATE TABLE IF NOT EXISTS invoices (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     period       TEXT NOT NULL,          -- YYYY-MM

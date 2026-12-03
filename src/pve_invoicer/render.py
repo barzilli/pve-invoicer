@@ -10,15 +10,17 @@ from jinja2 import ChoiceLoader, Environment, FileSystemLoader, PackageLoader, s
 from .config import Config
 
 
+# Template file names, kept from the invoice days so custom `template_dir` folders keep working.
+STATEMENT_TEMPLATE = "invoice.html.j2"
+EMAIL_TEMPLATE = "invoice_email.txt.j2"
+
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
+CURRENCY_SYMBOLS = {"USD": "$", "CAD": "$", "AUD": "$", "NZD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
 
 
 def _num(value, places: int = 2) -> str:
     return f"{value:,.{places}f}"
-
-
-CURRENCY_SYMBOLS = {"USD": "$", "CAD": "$", "AUD": "$", "NZD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
 
 
 def money(value, currency: str) -> str:
@@ -44,14 +46,11 @@ class Renderer:
             loaders.append(FileSystemLoader(str(cfg.template_dir)))
         loaders.append(PackageLoader("pve_invoicer", "templates"))
         self.env = Environment(loader=ChoiceLoader(loaders), autoescape=select_autoescape(["html", "j2"]))
-        self.env.filters["num"] = _num
-        self.env.filters["long_date"] = long_date
-        self.env.filters["money"] = money
-        self.env.filters["month_name"] = month_name
+        self.env.filters.update(num=_num, long_date=long_date, money=money, month_name=month_name)
         self.base_url = str(cfg.template_dir or Path(__file__).parent / "templates")
 
     def html(self, **ctx) -> str:
-        return self.env.get_template("invoice.html.j2").render(**ctx)
+        return self.env.get_template(STATEMENT_TEMPLATE).render(**ctx)
 
     def pdf(self, path: Path, **ctx) -> bytes:
         from weasyprint import HTML  # imported lazily: heavy, and not needed for tests of HTML
@@ -62,4 +61,4 @@ class Renderer:
         return data
 
     def email_body(self, **ctx) -> str:
-        return self.env.get_template("invoice_email.txt.j2").render(**ctx)
+        return self.env.get_template(EMAIL_TEMPLATE).render(**ctx)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -26,7 +26,6 @@ def make_cfg(tmp_path: Path) -> Config:
         issuer=Issuer("Example Hosting", "1 Main St\nTown", "billing@example.net", "IBAN XX00 0000"),
         due_days=14,
     )
-
 
 
 @pytest.fixture
@@ -145,10 +144,3 @@ class FakeRenderer:
 
     def email_body(self, **ctx):
         return self.real.email_body(**ctx)
-
-
-def month_of(year: int, month: int):
-    d = date(year, month, 1)
-    while d.month == month:
-        yield d
-        d += timedelta(days=1)

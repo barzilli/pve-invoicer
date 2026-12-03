@@ -47,6 +47,25 @@ def cmd_snapshot(cfg, args) -> int:
     return 0
 
 
+def _backfill(conn, cfg, year: int, month: int) -> None:
+    """Rebuild the month's missing days from the Proxmox RRD history, as far back as it reaches."""
+    gaps = missing_days(conn, month_days(year, month))
+    if not gaps:
+        return
+    since = datetime.combine(gaps[0], time(0), tzinfo=cfg.timezone)
+    log.info("backfilling %d missing day(s) from %s out of the Proxmox RRD history", len(gaps), gaps[0])
+    try:
+        collect(conn, cfg, ProxmoxClient(cfg.proxmox), read_notes=False, since=since)
+    except ClientError as e:
+        log.error("could not backfill from %s: %s", gaps[0], e)
+    still = set(missing_days(conn, gaps))
+    for d in gaps:
+        if d in still:
+            log.error("no usage data for %s, not even in the Proxmox RRD history", d)
+        else:
+            log.warning("backfilled missing day %s from Proxmox RRD history (notes carried forward)", d)
+
+
 def cmd_invoice(cfg, args, release=None, only=None) -> int:
     conn = connect(cfg.database)
     today = datetime.now(timezone.utc).astimezone(cfg.timezone).date()
@@ -56,20 +75,7 @@ def cmd_invoice(cfg, args, release=None, only=None) -> int:
         return 2
 
     if not args.no_backfill:
-        gaps = missing_days(conn, month_days(year, month))
-        if gaps:
-            since = datetime.combine(gaps[0], time(0), tzinfo=cfg.timezone)
-            log.info("backfilling %d missing day(s) from %s out of the Proxmox RRD history", len(gaps), gaps[0])
-            try:
-                collect(conn, cfg, ProxmoxClient(cfg.proxmox), read_notes=False, since=since)
-            except ClientError as e:
-                log.error("could not backfill from %s: %s", gaps[0], e)
-            still = set(missing_days(conn, gaps))
-            for d in gaps:
-                if d in still:
-                    log.error("no usage data for %s, not even in the Proxmox RRD history", d)
-                else:
-                    log.warning("backfilled missing day %s from Proxmox RRD history (notes carried forward)", d)
+        _backfill(conn, cfg, year, month)
 
     log.info("building usage statements for %d-%02d%s", year, month, " (dry run)" if args.dry_run else "")
     rep = run_month(conn, cfg, year, month, Renderer(cfg), SmtpMailer(cfg.smtp),
@@ -87,6 +93,7 @@ def cmd_invoice(cfg, args, release=None, only=None) -> int:
 
 
 def cmd_release(cfg, args) -> int:
+    """`invoice` for one held statement: no backfill, no dry run, and the hold is lifted."""
     args.dry_run, args.no_backfill = False, True
     return cmd_invoice(cfg, args, release={args.customer_id}, only={args.customer_id})
 

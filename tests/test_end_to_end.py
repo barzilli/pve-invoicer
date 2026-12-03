@@ -92,7 +92,7 @@ def test_monthly_run_send_hold_rerun_release(cfg, november):
     assert {o.customer_id: o.status for o in rep2.outcomes} == {"ACME": "already-sent", "BETA": "held"}
     assert [m["to"] for m in mailer2.sent] == [["admin@example.net"]]
 
-    # Releasing the held invoice sends it with the same number, to the latest address.
+    # Releasing the held statement sends it with the same number, to the latest address.
     mailer3 = FakeMailer()
     rep3 = run_month(november, cfg, 2026, 11, renderer, mailer3, release={"BETA"}, only={"BETA"}, now=NOW)
     assert [(o.customer_id, o.status, o.number) for o in rep3.outcomes] == [("BETA", "sent", "2026-11-0002")]
