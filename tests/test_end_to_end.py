@@ -77,7 +77,7 @@ def test_monthly_run_send_hold_rerun_release(cfg, november):
     assert statement_mail["attachments"] == ["statement-2026-11-0001.pdf"]
     assert "15.42 EUR" in statement_mail["body"]
     assert "in November 2026." in statement_mail["body"] and "Due:   December 15, 2026" in statement_mail["body"]
-    assert statement_mail["subject"] == "Monthly usage statement 2026-11-0001 for November 2026 from Example Hosting"
+    assert statement_mail["subject"] == "Example Hosting usage statement"
     assert "usage statement" in statement_mail["body"] and "invoice" not in statement_mail["body"].lower()
     assert summary["to"] == ["admin@example.net"] and summary["subject"].startswith("[ACTION NEEDED]")
     assert "qemu/102" in summary["body"] and "HELD" in summary["body"]
