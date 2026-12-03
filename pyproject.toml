@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pve-invoicer"
-version = "0.2.2"
+version = "0.2.3"
 description = "Monthly usage statements for Proxmox VE guests, from the Proxmox VE API and VM notes"
 requires-python = ">=3.10"
 dependencies = [

@@ -13,7 +13,7 @@ def test_example_config_loads():
     assert str(cfg.rates.disk_gib_month) == "0.096"
     assert cfg.proxmox.token_secret == "s" and cfg.smtp.password == "p"
     assert cfg.smtp.bcc == ("accounts@example.net",)
-    assert cfg.timezone.key == "Europe/Amsterdam"
+    assert cfg.timezone.key == "America/Los_Angeles"
 
 
 def test_missing_secret():

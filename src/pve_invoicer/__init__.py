@@ -1,3 +1,3 @@
 """Monthly usage statements for Proxmox VE guests."""
 
-__version__ = "0.2.2"
+__version__ = "0.2.3"
