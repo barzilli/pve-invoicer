@@ -44,6 +44,21 @@ size after. A guest created mid-day pays for part of the day, and a gap in the d
 over-bills. Each component of each guest line is rounded to cents, and the statement total is their sum.
 There is no tax.
 
+### Default rates
+
+The rates in `config.example.yaml` are modeled on Amazon EC2 on-demand pricing in us-west-1
+(N. California), from the AWS price list of 2026-12-01. Prices are in USD.
+
+| Rate key | Value | Derived from |
+| --- | --- | --- |
+| `vcpu_hour` | 0.048 | Least-squares fit of hourly price = a × vCPU + b × GiB over Linux on-demand c7i, m7i and r7i sizes (2, 4 and 8 GiB per vCPU). The fit gives 0.0483 per vCPU-hour and 0.00307 per GiB-hour and is within 3% of every size's price. |
+| `ram_gib_hour` | 0.003 | Same fit. A 2 vCPU / 8 GiB guest comes to 0.120 per hour, against 0.1176 for m7i.large. |
+| `disk_gib_month` | 0.096 | EBS gp3 storage, per GB-month. |
+| `network_gb` | 0.045 | AWS charges 0.09 per GB for internet egress (first 10 TB a month) and nothing for ingress. This tool bills in + out at one rate, so the egress price is halved, which matches AWS when a guest sends about as much as it receives. |
+
+A single instance family cannot split price between CPU and RAM, because every size in it has the same
+memory per vCPU. Fitting across families with different ratios is what separates the two.
+
 For QEMU VMs, Proxmox reports `maxdisk` as the size of the boot disk, not the sum of all disks.
 
 Day and month boundaries follow `timezone` in the config, including 23- and 25-hour days at DST changes.

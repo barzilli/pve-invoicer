@@ -8,12 +8,14 @@ database: /var/lib/pve-invoicer/invoicer.db
 output_dir: /var/lib/pve-invoicer/invoices
 min_coverage: 0.95                  # warn when a running guest has data for less of a day than this
 
-currency: EUR
+currency: USD
+# Default rates are modeled on Amazon EC2 on-demand pricing in us-west-1 (N. California), AWS price list
+# of 2026-12-01. See "Default rates" in the README for how they were derived.
 rates:                              # cluster-wide, applied to every guest
-  vcpu_hour: 0.004                  # per allocated vCPU per hour the guest runs
-  ram_gib_hour: 0.002               # per allocated GiB RAM per hour the guest runs
-  disk_gib_month: 0.05              # per allocated GiB disk per month, running or stopped
-  network_gb: 0.01                  # per GB (10^9 bytes) in + out
+  vcpu_hour: 0.048                  # per allocated vCPU per hour the guest runs
+  ram_gib_hour: 0.003               # per allocated GiB RAM per hour the guest runs
+  disk_gib_month: 0.096             # per allocated GiB disk per month, running or stopped (EBS gp3)
+  network_gb: 0.045                 # per GB (10^9 bytes) in + out (half of AWS's 0.09/GB egress)
 
 proxmox:                            # usage, inventory and notes all come from here
   url: https://pve1.example.internal:8006
