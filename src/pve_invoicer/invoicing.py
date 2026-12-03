@@ -13,7 +13,6 @@ from pathlib import Path
 from .billing import Draft, MonthResult, build_month
 from .config import Config
 from .mailer import Attachment
-from .render import month_name
 
 log = logging.getLogger(__name__)
 
@@ -165,7 +164,7 @@ def run_month(conn, cfg: Config, year: int, month: int, renderer, mailer, *, dry
                 to=[draft.customer.email],
                 cc=list(draft.customer.cc),
                 bcc=list(cfg.smtp.bcc),
-                subject=f"Monthly usage statement {number} for {month_name(period)} from {cfg.issuer.name}",
+                subject=f"{cfg.issuer.name} usage statement",
                 body=renderer.email_body(**ctx),
                 attachments=[Attachment(f"statement-{number}.pdf", pdf, "application/pdf")],
             )
