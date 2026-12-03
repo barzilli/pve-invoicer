@@ -31,7 +31,7 @@
       <h1>Monthly statement</h1>
       <div>Statement no. <strong>{{ number }}</strong></div>
       <div class="muted">Period {{ period|month_name }}</div>
-      <div class="muted">Issued {{ issue_date|long_date }} &middot; Due {{ due_date|long_date }}</div>
+      <div class="muted">Issued {{ issue_date|long_date }}{% if due_date %} &middot; Due {{ due_date|long_date }}{% endif %}</div>
     </div>
     <div class="issuer"><strong>{{ issuer.name }}</strong>
 {{ issuer.address }}{% if issuer.email %}

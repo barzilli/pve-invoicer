@@ -63,7 +63,7 @@ class Config:
     smtp: SmtpConfig
     issuer: Issuer
     number_format: str = "{year}-{month:02d}-{seq:04d}"
-    due_days: int = 14
+    due_days: int = 0  # 0: no payment due date on statements
     template_dir: Path | None = None
     min_coverage: float = 0.95  # flag guest-days with fewer minutes of data than this share
     extra: dict = field(default_factory=dict)
@@ -84,6 +84,19 @@ def _dec(d: dict, key: str) -> Decimal:
     if r < 0:
         raise ConfigError(f"rates.{key} must not be negative")
     return r
+
+
+def _due_days(value) -> int:
+    """Days from issue to the payment due date; 0 or unset means statements show no due date."""
+    if value is None:
+        return 0
+    try:
+        days = int(value)
+    except (TypeError, ValueError) as e:
+        raise ConfigError(f"invoice.due_days must be a whole number, got {value!r}") from e
+    if days < 0:
+        raise ConfigError("invoice.due_days must not be negative")
+    return days
 
 
 def load_config(path: str | Path, env: dict | None = None) -> Config:
@@ -151,7 +164,7 @@ def load_config(path: str | Path, env: dict | None = None) -> Config:
         smtp=smtp,
         issuer=issuer,
         number_format=str(inv.get("number_format", "{year}-{month:02d}-{seq:04d}")),
-        due_days=int(inv.get("due_days", 14)),
+        due_days=_due_days(inv.get("due_days")),
         template_dir=Path(inv["template_dir"]) if inv.get("template_dir") else None,
         min_coverage=float(raw.get("min_coverage", 0.95)),
     )
