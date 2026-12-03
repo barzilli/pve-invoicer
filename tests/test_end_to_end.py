@@ -78,7 +78,7 @@ def test_monthly_run_send_hold_rerun_release(cfg, november):
     assert "15.42 EUR" in statement_mail["body"]
     assert "in November 2026." in statement_mail["body"] and "Due:   December 15, 2026" in statement_mail["body"]
     assert statement_mail["subject"] == "Example Hosting usage statement"
-    assert "usage statement" in statement_mail["body"] and "invoice" not in statement_mail["body"].lower()
+    assert "monthly statement" in statement_mail["body"] and "invoice" not in statement_mail["body"].lower()
     assert summary["to"] == ["admin@example.net"] and summary["subject"].startswith("[ACTION NEEDED]")
     assert "qemu/102" in summary["body"] and "HELD" in summary["body"]
     pdf = (cfg.output_dir / "2026-11" / "2026-11-0001_ACME.pdf").read_text()
@@ -265,4 +265,4 @@ def test_statement_email_shows_dollar_sign_on_total(cfg, november):
     run_month(november, usd, 2026, 11, FakeRenderer(Renderer(usd)), mailer, now=NOW)
     body = mailer.sent[0]["body"]
     assert "Total: $15.42 USD" in body
-    assert "Attached is your monthly usage statement 2026-11-0001 for Proxmox usage in November 2026." in body
+    assert "Attached is your monthly statement for Example Hosting Proxmox usage in November 2026." in body
