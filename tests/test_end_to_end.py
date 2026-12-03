@@ -256,3 +256,13 @@ def test_statement_shows_dollar_signs_on_subtotals_and_total(cfg, november):
     assert "Subtotal vm100</td><td class=\"num\">$14.92<" in html
     assert "Subtotal vm101</td><td class=\"num\">$0.50<" in html
     assert "$15.42 USD" in html
+
+
+def test_statement_email_shows_dollar_sign_on_total(cfg, november):
+    from dataclasses import replace
+    usd = replace(cfg, currency="USD")
+    mailer = FakeMailer()
+    run_month(november, usd, 2026, 11, FakeRenderer(Renderer(usd)), mailer, now=NOW)
+    body = mailer.sent[0]["body"]
+    assert "Total: $15.42 USD" in body
+    assert "Attached is your monthly usage statement 2026-11-0001 for Proxmox usage in November 2026." in body
