@@ -42,7 +42,9 @@ class FakePve:
     """A cluster whose RRD history is computed from a per-minute model of each guest.
 
     usage[guest_id] = {vcpus, ram_gib, disk_gib, up_hours (from local midnight, default all day),
-    exists (local hours (from, to), default all day), in_gb, out_gb (per day)}.
+    exists (local hours (from, to), default all day), in_gb, out_gb (per day),
+    config (extra config keys, e.g. more disks; default none)}.
+    The RRD `maxdisk` and the config's first disk are both `disk_gib`, as on a real VM's boot disk.
     Points are built like Proxmox RRD consolidation: 70 points per timeframe, AVERAGE, a value is
     known when at least half the interval is known, `time` is the start of the interval.
     """
@@ -53,10 +55,22 @@ class FakePve:
         self.cfg, self.usage, self.notes, self.now = cfg, usage, notes, now
         self.calls: list[tuple[str, str]] = []
         self.down: set[str] = set()  # guest ids whose rrddata fails
+        self.config_down: set[str] = set()  # guest ids whose config read fails
 
     def list_guests(self):
         return [Guest(g, "pve1", int(g.split("/")[1]), g.split("/")[0], f"vm{g.split('/')[1]}", False, "running")
                 for g in sorted(set(self.usage) | set(self.notes))]
+
+    def get_config(self, guest):
+        if guest.guest_id in self.config_down:
+            raise ClientError("HTTP 500 config locked")
+        u = self.usage.get(guest.guest_id, {})
+        cfg = {"description": self.notes.get(guest.guest_id, "")}
+        if "disk_gib" in u:
+            key, vol = ("rootfs", "local-lvm:subvol") if guest.type == "lxc" else ("scsi0", "local-lvm:vm-disk-0")
+            cfg[key] = f"{vol},size={u['disk_gib']}G"
+        cfg.update(u.get("config", {}))
+        return cfg
 
     def get_description(self, guest):
         return self.notes.get(guest.guest_id, "")

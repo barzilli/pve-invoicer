@@ -14,7 +14,7 @@ currency: USD
 rates:                              # cluster-wide, applied to every guest
   vcpu_hour: 0.048                  # per allocated vCPU per hour the guest runs
   ram_gib_hour: 0.003               # per allocated GiB RAM per hour the guest runs
-  disk_gib_month: 0.096             # per allocated GiB disk per month, running or stopped (EBS gp3)
+  disk_gib_month: 0.096             # per allocated GiB of all disks per month, running or stopped (EBS gp3)
   network_gb: 0.045                 # per GB (10^9 bytes) in + out (half of AWS's 0.09/GB egress)
 
 proxmox:                            # usage, inventory and notes all come from here

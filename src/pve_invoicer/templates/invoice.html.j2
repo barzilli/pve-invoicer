@@ -66,6 +66,6 @@ PO {{ customer.po_number }}{% endif %}{% if customer.reference %}
   </table>
 
   <div class="notes">{% if issuer.payment_details %}<div class="label">Payment</div>{{ issuer.payment_details }}{% endif %}
-<span class="muted">CPU and RAM are charged on allocation while the guest is running. Disk is charged on allocated size for every day the guest exists. Network counts inbound plus outbound traffic. 1 GiB = 1024³ bytes, 1 GB = 10⁹ bytes.</span></div>
+<span class="muted">CPU and RAM are charged on allocation while the guest is running. Disk is charged on the allocated size of all disks for every day the guest exists. Network counts inbound plus outbound traffic. 1 GiB = 1024³ bytes, 1 GB = 10⁹ bytes.</span></div>
 </body>
 </html>

@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS usage_samples (
     running    INTEGER NOT NULL,       -- 1 if the guest was running
     vcpus      REAL NOT NULL,          -- allocated (maxcpu)
     mem_bytes  REAL NOT NULL,          -- allocated (maxmem)
-    disk_bytes REAL NOT NULL,          -- allocated (maxdisk)
+    disk_bytes REAL NOT NULL,          -- allocated, all disks (from the config)
     net_in     REAL NOT NULL,          -- bytes received in this minute
     net_out    REAL NOT NULL,          -- bytes sent in this minute
     PRIMARY KEY (guest_id, ts)
